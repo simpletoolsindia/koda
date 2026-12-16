@@ -1,4 +1,4 @@
-{"version":2,"width":100,"height":30,"timestamp":1788967675,"command":"/private/tmp/claude-501/-Users-sridhar-research-koda/1bf92453-1fd7-4ca0-ba2f-218a09fb63e3/scratchpad/venv/bin/python /Users/sridhar/research/koda/demos/scripts/drive.py /var/folders/xk/lny9xt652k13n4bzqvnmbdq40000gn/T/koda-demo-uutzxtaf/billing/_spec.json","env":{"SHELL":"/bin/zsh"}}
+{"version":2,"width":100,"height":30,"timestamp":1788967675,"env":{"SHELL":"/bin/zsh"}}
 [0.852115, "o", "\r\r\nbilling $ "]
 [1.855773, "o", "k"]
 [1.88283, "o", "o"]
