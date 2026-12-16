@@ -9,8 +9,7 @@
 
 A terminal coding agent for **local** LLMs. It talks to anything speaking the
 OpenAI chat-completions API — Ollama, LM Studio, llama.cpp, MTPLX, vLLM — reads
-and edits your code, runs commands, and shows you a diff before it changes
-anything.
+and edits your code, runs commands, and shows you a diff of every change.
 
 Built for macOS on Apple Silicon. One binary, ~6 MB, 3 ms startup, no runtime
 dependencies.
@@ -22,27 +21,38 @@ OpenAI-compatible API), architecture and data-flow internals with diagrams, and
 detailed pages for every feature.
 
 ```
-▌ the discount test fails — fix it                      ← warm tint, your message
+  the discount test fails, fix it
 
-  plan                                     2/3 ████████░░░░
-  ✓ read the failing test
-  ✓ fix apply_discount
-  ◐ run the suite
+The test expects 90 from apply_discount(100, 10). The code subtracts the percent
+as an amount. I should read cart.py first, then fix the formula.
+thought for 1.3s · ~36 tokens
 
-  ✓ codegraph symbol apply_discount  4ms                ← cool tint, tool block
-  ✓ read cart.py (21 lines)  2ms  ctrl+r
-  ✓ edit cart.py (1 replacement)  3ms
-   │      @@ -14,3 +14,3 @@
-   │   14  def apply_discount(amount, percent):
-   │   15 -    return amount - percent
-   │   15 +    return amount * (1 - percent / 100)
-  ✓ $ python3 -m pytest -q → exit 0  380ms
+✔ Read cart.py  10 lines · 69 tokens
+
+⌕ Grep apply_discount  4 matches · 2 files
+├─ test_cart.py
+│     1 │ from cart import apply_discount
+└─ cart.py
+      1 │ def apply_discount(amount, percent):
+
+╭─ ✎ Edit cart.py  +1/-1 ──────────────────────────────────────╮
+│    1  def apply_discount(amount, percent):                   │
+│    2 -    return amount - percent                            │
+│    2 +    return amount * (1 - percent / 100)                │
+╰──────────────────────────────────────────────────────────────╯
+
+╭─ ❯ Run  29ms ────────────────────────────────────────────────╮
+│ $ python3 test_cart.py                                       │
+├─ Output ─────────────────────────────────────────────────────┤
+│ 3 passed                                                     │
+╰──────────────────────────────────────────────────────────────╯
 
 Fixed. `apply_discount` subtracted the percent instead of applying it.
 
- EXEC  ● ready  · 3/3 steps                     @ file · ctrl+p mode · /help
- ❯
- qwen2.5-coder:14b ❯ myproject ❯ main ❯ localhost:11434   4.1k tok  ██▎░░░░░ 27%
+done in 4s · ↓ 272 tok · files changed
+
+╭─ ▄▀ koda ❯ qwen3-coder ❯ cart ❯ main ━━ 6% ─────── 64k
+╰─ ask anything, @ for a file, / for commands
 ```
 
 ## Editions
@@ -131,8 +141,9 @@ cp target/release/koda ~/.local/bin/     # or /usr/local/bin, or %LOCALAPPDATA%\
 
 ## Point it at a model
 
-Run `koda`, press `/setup`, and fill in the endpoint, model and API key — it
-fetches the model list from whatever URL you type and writes your config for you.
+Run `koda`. The first time, it asks which AI to use: type the address, choose a
+model from the list, and it writes your config for you. `/connect` opens that page
+again at any time.
 Or do it from the shell:
 
 ```sh
@@ -162,15 +173,15 @@ protocol helps but cannot fix a model that will not follow instructions.
 Give it at least 16k context. Agent conversations fill up fast with file
 contents.
 
-## Modes
+## Plan mode
 
-`ctrl+p` cycles; the current mode is always in the status bar.
+`alt+shift+p` or `/plan` turns plan mode on and off, and `/plan <task>` turns it
+on and starts planning in one go. `--plan` (or `plan_on_start = true`) starts a
+session in it.
 
-| Mode | What it does |
-| --- | --- |
-| `PLAN` | Reads and thinks. The write and command tools are unavailable, so nothing on disk changes. Produces a plan and asks you to switch. |
-| `EXEC` | Normal operation. Edits and commands, each gated by approval. |
-| `VIBE` | Writes an explicit spec first (goal, done-when, files, validation), does the work, then checks the result against its own spec — and verifies any subagent's claims against the files before believing them. |
+In plan mode the agent reads and thinks, and the working tree is read-only: the
+plan is written to `local://<slug>-plan.md` and submitted for your approval with
+the `propose` tool before anything changes.
 
 ## Keys
 
@@ -178,10 +189,17 @@ contents.
 | --- | --- |
 | `enter` | send · `ctrl+j` newline |
 | `ctrl+c` | interrupt · twice to quit · `ctrl+d` quit |
-| `ctrl+p` | cycle mode |
-| `ctrl+r` | expand the last tool output |
-| `ctrl+t` | expand the last reasoning block |
-| `pgup`/`pgdn` | scroll · `up`/`down` input history |
+| `enter` while it works | steer: read before the agent's next step |
+| `ctrl+q` or `ctrl+enter` | send when this turn is over · `alt+up` takes a waiting message back |
+| `alt+shift+p` | plan mode on or off |
+| `ctrl+p` / `alt+m` | next model / pick a model |
+| `shift+tab` | next thinking level · `ctrl+t` read the thinking in full |
+| `ctrl+o` | expand tool output |
+| `ctrl+r` | search what you typed before |
+| `ctrl+g` | write the message in `$EDITOR` |
+| `alt+r` | send the last request again · `ctrl+z` suspend |
+| `pgup`/`pgdn` | scroll · `alt+pgup`/`alt+pgdn` jump between your messages |
+| `up`/`down` | input history |
 | `ctrl+a/e/k/u/w` | line editing · `tab` complete a command |
 | `ctrl+l` | clear the screen (twice to confirm) |
 | `y` / `a` / `n` | at an approval prompt: once / always / deny |
@@ -190,26 +208,35 @@ contents.
 
 | Command | |
 | --- | --- |
-| `/setup` | endpoint, model and API key, written to your config |
-| `/mode` | plan, execute or vibe |
+| `/connect` | which AI koda uses: address, model and key, written to your config (also `/setup`) |
+| `/plan` | plan mode on or off · `/plan <task>` plans a task |
 | `/logs` | every request, tool call, timing and failure this session |
 | `/theme` | switch palette |
 | `/skills` | list skills · `/skills reload` after editing one |
 | `/websearch` | turn web search on or off |
 | `/compact` | summarize the conversation to free context |
 | `/resume` `/search` `/fork` | reopen, search by text, or branch a saved conversation |
-| `/orc` | orchestrate: split a task across role agents |
 | `/models` `/model` `/url` | what the server has, and what you are using |
-| `/auto` | cycle autonomy: ask → auto-write → full-auto |
-| `/reason` | reasoning effort: off, low, medium, high |
+| `/reason` `/effort` | reasoning effort: off, low, medium, high |
+| `/memory` | browse what koda remembers here · `/memory list` · `/memory clear all` |
 | `/watch` | watch files for `AI!` / `AI?` comment triggers |
 | `/debug` | capture raw LLM requests & responses for inspection |
 | `/settings` | interactive settings page for everything below |
 | `/think` | show or hide model reasoning |
-| `/motion` `/reveal` | animation on/off · progressive text reveal on/off |
-| `/intro` | replay the opening titles |
 | `/mouse` | toggle mouse capture — on, the wheel scrolls and dragging selects & copies (remembered) |
-| `/undo` | put back the files the agent changed in the last turn |
+| `/undo` | put back the files changed by your last request |
+| `/new` | start a new conversation; the old one stays in `/resume` |
+| `/goal` | keep working, turn after turn, until something is true |
+| `/btw` | ask on the side, even mid-turn; kept out of the context |
+| `/queue` `/retry` `/rewind` | send after this turn · send again · go back to an earlier message |
+| `/todo` | show or edit the plan by hand |
+| `/jobs` | commands running in the background: list, read, stop |
+| `/loop 5m <message>` | send a message again and again |
+| `/context` `/usage` | what fills the context window · tokens and requests used |
+| `/handoff` | carry on in a new conversation from a summary |
+| `/export` `/dump` `/copy code` | save as Markdown · copy it all · copy the last code block |
+| `/review` `/security` `/init` | review the changes · security review · write an AGENTS.md |
+| `/git` `/diff` `/wt` `/move` | status · changes · a branch in its own worktree · another folder |
 | `/keys` `/tools` `/copy` `/clear` `/cwd` `/help` `/quit` | |
 
 The full command list is in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
@@ -265,13 +292,13 @@ which is why `codelldb` is absent despite covering the same languages as
 answers is worse than no entry at all. Reading a stopped
 program (`stack_trace`, `variables`, `evaluate`, `output`) counts as a read and
 does not stop to ask; running one (`launch`, `continue`, stepping) asks like
-any other command, unless autonomy is turned up.
+any other command, unless the approval mode is `yolo` (the default).
 
 [dap]: https://microsoft.github.io/debug-adapter-protocol/
 
 ## A little delight
 
-Three small things, all caused by something you did — never by a timer. That
+Something small, caused by something you did, never by a timer. That
 distinction is the whole design: every piece of terminal delight people keep
 (lazygit's explosion when you nuke the working tree, `sl` when you mistype
 `ls`) fires because of an action, and looping idle animation is disqualified
@@ -279,21 +306,15 @@ three times over — WCAG 2.2.2 wants a pause control past five seconds,
 repainting at a few frames per second can permanently suppress the terminal's
 own cursor blink, and koda otherwise never wakes at all when idle.
 
-- **The intro.** The wordmark arrives on a wavefront rather than sitting there.
-  One second, and any keystroke ends it immediately — Neovim's rule: an intro
-  is gone the moment there is something real to show.
-- **A costume.** One turn in twelve, the thinking glyph in the status row wears
-  a different face. Zero extra cells, frames or wakeups; it ends when the turn
-  does.
 - **A visitor.** After a turn that did real work and ended well, roughly one
   time in eight and never twice within ten minutes, a single braille cell hops
   across the one row on screen that is always blank, for nine hundred
   milliseconds, and walks off. It will not appear while anything waits on you,
   while an overlay is open, while you are typing, or if you have scrolled up.
 
-And asking who made koda gets a short curtain call. `/motion off` turns all of
-it off; a terminal without box-drawing glyphs never sees it. The reasoning and
-the evidence are in
+And asking who made koda gets a short curtain call. `motion = false` turns all
+of it off; a terminal without box-drawing glyphs never sees it. The reasoning
+and the evidence are in
 [docs/research-tui-delight.md](docs/research-tui-delight.md).
 
 ## Nudges
@@ -332,25 +353,28 @@ While the model is still *writing* a tool call — a `write_file` of a few hundr
 lines streams for a long time before the call is even made — the status row
 names the file and the size climbs: `writing src/context.rs · 12.4 KB`. The row
 carries a meter for the turn as a whole, `(1m 04s · ↓ 14.8k tok)`, so a wait is
-visibly work rather than a hang. And after a few seconds a tip appears beneath
-it, rotating every so often, for the moment when there is nothing else to read:
+visibly work rather than a hang. The status row also shows live speed and time,
+or how long koda has been waiting on the server. And after a few seconds a tip
+appears beneath it, rotating every so often, for the moment when there is
+nothing else to read:
 
 ```
  ✳ writing src/context.rs · 12.4 KB (1m 04s · ↓ 14.8k tok)      esc interrupt
-   Tip: /undo puts back every file the agent changed in the last turn
+   Tip: /undo puts back the files your last request changed
 ```
 
 ## Autonomy
 
-koda has three autonomy tiers, cycled live with `/auto` (or set in `/settings`):
+koda has three approval modes. Set one with `--approval-mode` for a run, or
+`auto_tier` in config or `/settings` to keep it:
 
-| Tier | Behaviour |
-| --- | --- |
-| `ASK` (default) | Prompts before every write and command. |
-| `AUTO-WRITE` | Auto-approves file writes; still asks before running commands. |
-| `FULL-AUTO` | Approves everything — autonomous, no prompts. Shown in red in the status bar. |
+| Mode | `auto_tier` | Behaviour |
+| --- | --- | --- |
+| `always-ask` | `ask` | Prompts before every write and command. |
+| `write` | `write` | Auto-approves file writes; still asks before running commands. |
+| `yolo` (default) | `full` | Approves everything, no prompts. |
 
-Approval prompts are a loud, docked block: amber for a write, red for a command, with a clear `y / a / n` action row. The agent can also ask *you* a question mid-task with the `ask_user` tool. That
+With `always-ask` or `write`, approval prompts are a loud, docked block: amber for a write, red for a command, with a clear `y / a / n` action row. The agent can also ask *you* a question mid-task with the `ask_user` tool. That
 opens a centred dialog and takes the answer **in the dialog**: pick from the
 options with `↑↓` or `1`-`9`, or just start typing and the dialog turns into an
 answer field with the usual editing keys. Escape goes back to the options; it
@@ -371,9 +395,7 @@ Run the suite, report failures with the exact command and output.
 ```
 
 `koda skills --init` writes a `dev` role example. The main agent can `delegate`
-a subtask to a role, and `/orc <task>` turns koda into an orchestrator: it
-decomposes the task, writes a goal/change/validation brief for each part, hands
-each to the right role agent, then integrates and verifies the results.
+a subtask to a role, which runs as a read-only subagent and reports back.
 
 ## Images
 
@@ -403,19 +425,25 @@ leave on. Attachments are size-capped at `max_file_bytes`.
 | `run_command` | asks | builds, tests, git |
 
 File tools run in-process, so they are fast and cannot be talked into doing
-something `sh` would.
+something `sh` would. The Approval column applies in `always-ask` and `write`
+modes; the default, `yolo`, never asks.
 
 ### Safety
 
-- Writes and commands need your approval. `y` once, `a` for the session, `n`
-  denies and tells the model to ask you instead.
-- Every write shows a unified diff **before** it is applied, and again after.
+- In `always-ask` and `write` modes, writes and commands need your approval. `y`
+  once, `a` for the session, `n` denies and tells the model to ask you instead.
+- Every write shows a unified diff, with a coloured background on changed lines
+  and the changed words picked out.
+- An edit that would break a file's syntax is refused and the file is left as it
+  was, for languages with a built-in parser. Sending the same edit again applies
+  it, so a parser mistake cannot block the work.
 - `sandbox = true` (the default) confines file tools to the workspace root.
   Turn it off with `--no-sandbox` if you want to read across projects.
-- `-y` / `--yolo` skips approvals. Genuinely dangerous with a model that
-  hallucinates `rm -rf`; use it in a git repo with a clean tree.
-- Headless has nobody to ask, so a write without `--yolo` is denied and koda
-  exits 2.
+- `-y` / `--yolo` (or `--approval-mode yolo`) skips approvals, which is already
+  the default. Genuinely dangerous with a model that hallucinates `rm -rf`; use
+  it in a git repo with a clean tree.
+- Headless has nobody to ask, so when the approval mode would ask, a write is
+  denied and koda exits 2.
 
 ## Subagents
 
@@ -429,9 +457,6 @@ rail:
   │ ✓ codegraph symbol parse_config
   │ ✓ read src/config.rs (240 lines)
 ```
-
-In vibe mode the parent checks every path and line the report cites against the
-actual files, and sends it back for another pass if they do not hold.
 
 ## Skills
 
@@ -496,7 +521,7 @@ to 0.600 and MRR@10 from 0.617 to 0.709; `docs/research-hybrid-retrieval.md` §1
 has the full table, including the two things that were tried and made it worse.
 
 It builds in 66 ms over this repo (1,738 chunks, 68 files) across your cores, and
-queries in 58 µs. The result is cached in `.koda/index/` — about 1 MB — so a
+queries in 58 µs. The result is cached in koda's data directory (`index/`, keyed by project) — about 1 MB — so a
 second session starts in **2.6 ms** with its embeddings intact rather than
 re-earning them. It stays current by itself: files koda writes are re-indexed on
 the spot, files changed by your editor or a `git checkout` are caught by the same
@@ -543,7 +568,15 @@ alone, because prose is what search is for.
 With `memory = true`, koda keeps `<project>/.koda/memory.md`: facts it recorded
 through `remember`, plus which commands succeeded and failed here. Next session
 starts knowing your test runner. It is plain markdown you can read, edit or
-delete — nothing is inferred behind your back and nothing is hidden.
+delete it — nothing is inferred behind your back and nothing is hidden.
+
+- `memory_capture` (on): when a check or test command fails and later passes
+  after edits, koda notes what fixed it. No model request is made.
+- `memory_reflect` (off): after a long turn and a few idle seconds, one small
+  request asks the model for lessons worth keeping.
+- Notes that look like they hold a key or password, and notes copied from a web
+  page, are refused.
+- `/memory list` shows what is stored, and `/memory clear all` empties it.
 
 ## Fitting a small context
 
@@ -599,6 +632,10 @@ URL and read it as plain text — HTML stripped, output capped at
 `max_tool_output_bytes`. It is the companion to web search: search finds a page,
 `web_fetch` reads it. Only `http`/`https`; treat fetched content as untrusted.
 Because a model-supplied URL becomes a request from your machine, it is opt-in.
+Pages, search results and redirects cannot reach your private network
+(`10.x`, `192.168.x`, link-local and the like); `localhost` works only when it is
+the URL you asked for. List exceptions in `web_private_hosts`. Your `searx_url`
+and model server are not affected.
 
 ## Running shell commands directly
 
@@ -655,8 +692,11 @@ Like `!`, it never enters the conversation the model sees.
 
 ## Reading files: text, CSV, and images
 
-`read_file` returns numbered lines for text. CSV/TSV files are rendered as an
-aligned table with a header rule, so the model reads columns reliably. Images
+`read_file` returns numbered lines for text. CSV/TSV files that fit the normal
+read limit (`max_file_bytes`) come back as their own lines, like any text file.
+A bigger one is drawn as an aligned table with clipped cells, under a first line
+that says it is a rendering and names the file's real delimiter and first line;
+the line numbers are the file's own either way. Images
 (`@photo.png`) are attached to a vision model rather than read as text —
 `.png .jpg .jpeg .gif .webp .bmp .tiff .avif .svg` are recognized.
 
@@ -697,6 +737,10 @@ Thinking models can be told how hard to think. `/reason` cycles
 `/reason high`). koda sends it as `reasoning_effort` on the request; servers that
 do not support the field simply ignore it, and `off` omits it entirely.
 
+`think_limit` (default 24000 characters, 0 turns it off) stops runaway thinking:
+a step that has thought that much without a word or a tool call is stopped and
+asked again with thinking off.
+
 ## Watch mode
 
 Aider-style inline triggers. Turn it on with `/watch` (or `watch = true`), then
@@ -721,58 +765,6 @@ oh-my-pi's request-debug. Files land in `~/.local/state/koda/debug/` as
 `rr-session-N.json` (the request) and `rr-session-N.res.log` (the raw SSE),
 which is enough to reproduce a bad turn. `/debug` prints where they are.
 
-## Web control center
-
-An optional local page — served on `127.0.0.1` only — that traces every turn end
-to end and drives the running session. Open the URL koda prints at startup.
-
-- **Turn rail** — every turn, newest first, with status, duration, step and token
-  counts. The running turn is followed live.
-- **Trace waterfall** — that turn's steps in order with duration bars: model
-  calls, tool calls and compactions, with retries, failures and denied approvals
-  marked inline.
-- **Inspector** — the payloads behind a step: the exact request body sent, the raw
-  SSE stream received, the model's reasoning, and a tool's arguments, result and
-  diff. **Prompt Δ** diffs the prompt against the previous model call, so what
-  compaction dropped (or a learned rule added) is visible rather than silent.
-- **Control rail** — model, endpoint, mode, autonomy tier, reasoning effort, max
-  steps, feature toggles, project memory, learned-rule candidates, and saved
-  sessions (resume/fork). Edits apply to the *running* koda, not just to disk.
-- **Logs drawer** (`L`) and a **Manage** panel for the code graph, skills and role
-  agents, the system prompt, and raw request/response captures.
-- **`⌘K`** command palette: jump to a turn, switch model or mode, toggle a
-  feature, export a trace, or `@symbol` + `Shift+Enter` to query the code graph.
-
-### How to run it
-
-1. **Turn it on.** Either open `/settings` in koda and toggle **web ui** on (and
-   optionally set **ui detail** to simple/medium/high), or set it in config:
-
-   ```toml
-   web_ui = true
-   web_ui_port = 7717     # optional; the default
-   ui_detail = "medium"   # simple | medium | high
-   ```
-
-   The settings toggle is remembered; koda starts the server on the next launch.
-
-2. **Start koda.** On launch it prints the address:
-
-   ```
-   koda: web UI at http://127.0.0.1:7717
-   ```
-
-3. **Open that URL.** Turn tracing is on whenever the web UI is (`KODA_TRACE=1`
-   forces it on otherwise). The last 50 turns are kept in memory with truncated
-   payloads, so a long session stays bounded.
-
-Raw request/response *files* are separate: enable `/debug` (or `debug = true`,
-`KODA_DEBUG=1`) for the Manage panel's Raw Captures. The trace does not need it.
-
-The server has no extra dependencies (it is built on the async runtime koda
-already uses) and binds to localhost only, so nothing is exposed off your
-machine.
-
 ## Skills koda writes for itself
 
 Skills are not only hand-written. When koda works out a procedure that was not
@@ -780,8 +772,8 @@ obvious and will come up again — how to run this repo's integration suite, how
 add a subsystem end to end, a release checklist — it calls `manage_skill` to write
 it down, so the next session starts with it instead of rediscovering it.
 
-The division is deliberate: a **fact** goes to `remember`, a **style rule** is
-learned and reviewed with `/learn`, and a **procedure** becomes a skill. Setting
+The division is deliberate: a **fact** goes to `remember` and a **procedure**
+becomes a skill. Setting
 `role` makes the same file a delegatable agent (a role agent is just a skill with
 a role), which is how koda spins up a `qa` or `reviewer` agent for itself.
 
@@ -899,24 +891,32 @@ Structured output — `/help`, `/models`, `/theme`, `/skills`, `/tools` — rend
 filled blocks with a bold amber heading, the title on the left and a hint on the
 right, sized to your terminal with long rows clipped.
 
-The bottom bar is chevron-separated segments, each in its own colour: model,
-project, branch, endpoint, then tokens and a context gauge with eighth-block
-precision. Above the input sits the mode chip, what the agent is doing, step
-progress, and only the keys that apply right now.
+The composer hangs from one status line: model, provider, project, branch and
+mode, then a rule that doubles as the context gauge — it is lit as far as the
+context is full. There is no header and no footer; on a narrow screen the line
+drops its least important fields first. Above it: what the agent is doing, and
+only the keys that apply right now.
 
-The plan (`todo` tool) gets a standing block with a progress gauge: done steps are
-struck through and the step in flight is the only bold row.
+Reads are one line each and searches are a tree, so a run of them stays a list.
+Edits and commands get a card, with the stats in its top edge, and changed lines
+in a diff have a coloured background with the changed words picked out. `ctrl+o` opens
+everything, `ctrl+t` shows a model's full thinking.
 
-`/theme` shows a swatch of each palette so you can pick by eye. The default is the
-vibrant `neon` palette, because the fills need colours that can be predicted —
+The plan (`todo` tool) is docked above the composer while it runs: done steps
+are struck through and the step in flight is the only bold row.
+
+`/theme` shows a swatch of each palette so you can pick by eye. The default is
+`auto`: the `titanium` palette (one blue accent, gold headings and mint code,
+drawn on your terminal's own background rather than over it), or
+`catppuccin-latte` when the terminal is light. `neon` is the vivid one;
 `ansi` uses your terminal's own sixteen and drops the fills for a rule instead.
 
 ## Themes
 
 `/theme` switches live, and with no argument shows a swatch of each palette so
-you can pick by eye. The default (`theme = "auto"`) resolves to the vibrant
-`neon` palette, because the block fills that give the transcript its shape need
-colours that can be predicted. The full set — dark: `dark`, `neon`, `ansi`,
+you can pick by eye. The default (`theme = "auto"`) picks `titanium` on a dark
+terminal, which keeps your terminal's own background, and `catppuccin-latte` on a
+light one. The full set — dark: `titanium`, `dark`, `neon`, `ansi`,
 `catppuccin-mocha`, `tokyo-night`, `gruvbox-dark`, `nord`, `dracula`,
 `rose-pine`, `kanagawa`, `everforest`, `one-dark`, `github-dark`,
 `ayu-mirage`, `night-owl`; light: `solarized-light`, `catppuccin-latte`,
@@ -944,51 +944,50 @@ max_tokens = 0             # 0 = server default
 context_tokens = 16000     # requests are curated to fit
 auto_compact_at = 0.85     # summarize at this fraction; 0 disables
 
-mode = "execute"           # plan | execute | vibe
 tool_protocol = "auto"     # auto | native | text
-max_steps = 24             # model<->tool round trips per turn
+max_steps = 40             # round trips per turn before koda checks on progress
 auto_approve = false       # true = same as auto_tier = "full"
-auto_tier = "ask"          # ask | write | full — cycle live with /auto
+auto_tier = "full"         # ask | write | full (--approval-mode always-ask | write | yolo)
 sandbox = true             # confine file tools to the workspace root
+plan_on_start = false      # start every session in plan mode (--plan)
 
 subagents = true
 subagent_max_steps = 12
-subagent_review_rounds = 1 # vibe-mode re-prompts of a bad report
 max_subagent_depth = 1
 
 codegraph = true
 codegraph_search = true    # index the project for meaning-shaped search
 sessions = true            # save conversations for /resume, /search, /fork
 memory = true
+memory_capture = true      # note what fixed a check that failed and later passed
+memory_reflect = false     # after a long turn, ask the model for lessons to keep
 web_search = false         # falls back to DuckDuckGo when searx_url is unset
 searx_url = ""
 search_backend = "duckduckgo"  # duckduckgo | searxng — pick in /settings
 search_results = 6
+web_fetch = false          # let the agent read a URL as text
+web_private_hosts = []     # private-network hosts web pages may reach, e.g. ["wiki.internal"]
 
-reasoning_effort = "off"   # off | low | medium | high — /reason
+reasoning_effort = "high"  # off | low | medium | high — /reason
+think_limit = 24000        # characters of thinking before koda steps in; 0 = off
 watch = false              # act on AI! / AI? comment triggers — /watch
 watch_interval_ms = 1500
 
-web_ui = false             # serve the React logs/debug UI on 127.0.0.1
-web_ui_port = 7717
-ui_detail = "medium"       # web UI log detail: simple | medium | high
-
 debug = false              # dump raw requests/responses — /debug, or KODA_DEBUG=1
 
-max_retries = 3
+max_retries = 5
 log_level = "info"         # debug | info | warn | error
 log_to_file = true
 log_detail = false         # verbose telemetry in /logs
 
-theme = "auto"             # auto resolves to the neon palette
+theme = "auto"             # titanium, or catppuccin-latte on a light terminal
 icons = "auto"
-motion = true              # animation; toggle with /motion
-reveal = true              # progressive text reveal; toggle with /reveal
-intro = true               # opening titles at launch (any key skips); replay with /intro
+motion = true              # animation
+reveal = true              # progressive text reveal
 mouse_capture = true       # on: wheel scrolls, drag selects; off: the terminal does both
 sync_output = true         # atomic frames (DEC 2026)
 shell = "/bin/sh"
-command_timeout_ms = 120000
+command_timeout_ms = 300000
 max_file_bytes = 262144
 max_tool_output_bytes = 24576
 
